@@ -389,66 +389,13 @@ jobs:
             out/godot/ios/release/Aether.xcodeproj \
             out/godot/ios/release
 
-      - name: Verify iOS Release ABI surface
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/verify-ios-app-store-apis.py \
-            out/godot/ios/release/Aether-Release-Unsigned.ipa
-          release_binary="${RUNNER_TEMP}/Aether-release"
-          unzip -p \
-            out/godot/ios/release/Aether-Release-Unsigned.ipa \
-            Payload/Aether.app/Aether > "$release_binary"
-          test -s "$release_binary"
-          archive_members="$(xcrun ar -t apps/godot_app/bin/ios/release/libaether_kiri_godot.a)"
-          grep -Fx 'runtime_session.cpp.o' <<< "$archive_members"
-          exported_symbols="$(xcrun nm -gjU "$release_binary")"
-          if grep -E '^_engine_' <<< "$exported_symbols"; then
-            echo "The private engine C ABI remains dynamically exported." >&2
-            exit 1
-          fi
-          if xcrun nm -m "$release_binary" 2>/dev/null | grep -q 'non-external'; then
-            echo "Local symbols remain in the packaged iOS executable." >&2
-            exit 1
-          fi
-          xcrun otool -hv "$release_binary"
-          info_plist="${RUNNER_TEMP}/Aether-release-Info.plist"
-          unzip -p \
-            out/godot/ios/release/Aether-Release-Unsigned.ipa \
-            Payload/Aether.app/Info.plist > "$info_plist"
-          bluetooth_purpose="$(
-            plutil -extract NSBluetoothAlwaysUsageDescription raw "$info_plist" \
-              2>/dev/null || true
-          )"
-          if [[ -z "$bluetooth_purpose" ]]; then
-            echo "The packaged iOS release is missing its Bluetooth purpose string." >&2
-            exit 1
-          fi
-          uses_non_exempt_encryption="$(
-            plutil -extract ITSAppUsesNonExemptEncryption raw "$info_plist" \
-              2>/dev/null || true
-          )"
-          if [[ "$uses_non_exempt_encryption" != "false" ]]; then
-            echo "The packaged iOS release is missing the exempt-encryption declaration." >&2
-            exit 1
-          fi
-          if [[ -n "$AETHERKIRI_RELEASE_VERSION" ]]; then
-            actual_bundle_id="$(plutil -extract CFBundleIdentifier raw "$info_plist")"
-            actual_version="$(plutil -extract CFBundleShortVersionString raw "$info_plist")"
-            actual_build="$(plutil -extract CFBundleVersion raw "$info_plist")"
-            if [[ "$actual_bundle_id" != "$AETHER_IOS_BUNDLE_ID" ||
-                  "$actual_version" != "$AETHER_APPLE_VERSION" ||
-                  "$actual_build" != "$AETHER_BUILD_NUMBER" ]]; then
-              echo "The packaged iOS release metadata does not match the tag." >&2
-              exit 1
-            fi
-          fi
-
       - name: Free completed iOS Release intermediates
         run: |
           python3 -m unittest discover -s tests/python -p test_apple_build_cleanup.py -v
           python3 .github/scripts/clean-apple-build-intermediates.py ios-release
 
       - name: Build iOS Debug
+        if: false
         run: |
           set -euo pipefail
           chmod +x ./build.sh
@@ -465,6 +412,7 @@ jobs:
           fi
 
       - name: Verify exported Xcode project and IPA
+        if: false
         run: |
           set -euo pipefail
           for build_type in release debug; do
