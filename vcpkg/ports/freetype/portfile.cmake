@@ -4,8 +4,9 @@ endif()
 
 string(REPLACE "." "-" VERSION_HYPHEN "${VERSION}")
 
-vcpkg_from_gitlab(
-    GITLAB_URL https://gitlab.freedesktop.org/
+# GitHub tag archive is byte-identical to the GitLab one; GitLab rate-limits
+# shared GitHub-hosted runner IPs (HTTP 429), so fetch from GitHub instead.
+vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO freetype/freetype
     REF "VER-${VERSION_HYPHEN}"
