@@ -192,10 +192,10 @@ jobs:
           key: ${{ steps.restore-private-runtime-dependencies.outputs.cache-primary-key }}
 
       - name: Set up Java for Flash
-        uses: actions/setup-java@v6
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_arm64}" >> "$GITHUB_ENV"
+          echo "${JAVA_HOME_17_arm64}/bin" >> "$GITHUB_PATH"
+          "${JAVA_HOME_17_arm64}/bin/java" -version
 
       - name: Initialize public runtime packages
         if: env.AETHERKIRI_WITH_INTERNAL != 'true'
