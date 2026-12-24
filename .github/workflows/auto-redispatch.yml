@@ -1,0 +1,49 @@
+name: Auto Redispatch iOS Build
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  redispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-dispatch when previous build never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          runs="$(gh api "repos/${repo}/actions/workflows/build-ios.yml/runs?per_page=40")"
+          total="$(jq '.total_count' <<<"$runs")"
+          echo "total build-ios runs: $total"
+          if [[ "$total" -ge 40 ]]; then
+            echo "too many attempts, stopping auto-redispatch"
+            exit 0
+          fi
+          active="$(jq '[.workflow_runs[] | select(.status != "completed")] | length' <<<"$runs")"
+          if [[ "$active" != "0" ]]; then
+            echo "a build is already $active active/queued; nothing to do"
+            exit 0
+          fi
+          last_id="$(jq -r '.workflow_runs[0].id' <<<"$runs")"
+          last_concl="$(jq -r '.workflow_runs[0].conclusion' <<<"$runs")"
+          echo "last run $last_id conclusion=$last_concl"
+          if [[ "$last_concl" == "success" ]]; then
+            echo "last build succeeded; not re-dispatching"
+            exit 0
+          fi
+          jobs="$(gh api "repos/${repo}/actions/runs/${last_id}/jobs?per_page=50")"
+          steps="$(jq '[.jobs[] | select(.name == "Build iOS App") | (.steps | length)] | add // 0' <<<"$jobs")"
+          echo "steps executed in last run: $steps"
+          if [[ "$steps" != "0" ]]; then
+            echo "last failure happened after steps ran; not auto-redispatching"
+            exit 0
+          fi
+          echo "last run was cancelled before a runner was assigned; dispatching again"
+          gh api -X POST "repos/${repo}/actions/workflows/build-ios.yml/dispatches" -f ref=main
